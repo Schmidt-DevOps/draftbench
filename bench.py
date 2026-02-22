@@ -107,7 +107,7 @@ def stream_chat_completion(
     t_start = time.perf_counter()
 
     # Retry on 503 (server still loading model)
-    max_retries = 5
+    max_retries = 15
     for attempt in range(max_retries):
         resp = requests.post(url, headers=headers, json=payload, stream=True, timeout=120)
         if resp.status_code == 503 and attempt < max_retries - 1:
@@ -143,7 +143,7 @@ def stream_chat_completion(
             if not choices:
                 continue
             delta = choices[0].get("delta", {})
-            content = delta.get("content")
+            content = delta.get("content") or delta.get("reasoning_content")
             if content:
                 if first_token_time is None:
                     first_token_time = time.perf_counter()
