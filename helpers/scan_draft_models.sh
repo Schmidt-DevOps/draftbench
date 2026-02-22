@@ -1,37 +1,75 @@
 #!/usr/bin/env bash
 #
-# scan-qwen.sh – recursively look for “*qwen3*.gguf” files under a
-# configurable maximum size (defaults to 2G) and emit a JSON array with
-# a generated label and the full path.
+# scan_draft_models.sh – recursively scan a directory tree for files matching a
+# supplied glob pattern and smaller than a configurable maximum size
+# (default 2G). Emits a JSON array with a generated label and the full path.
 
 set -euo pipefail
 
-if [[ $# -gt 0 && ( $1 == "-h" || $1 == "--help" ) ]]; then
+# default values
+pattern=""
+basedir="."
+max_size="2G"
+
+usage() {
     cat <<'USAGE' >&2
-Usage: $0 [MAX_SIZE]
+Usage: $0 PATTERN [BASEDIR] [MAX_SIZE]
 
-Recursively scan for files matching '*qwen3*.gguf' smaller than MAX_SIZE
-(default 2G). Outputs a JSON array with objects containing a label and the
-absolute path of each match.
+Scan for files under BASEDIR (defaults to current directory) matching the
+case-insensitive glob PATTERN and smaller than MAX_SIZE (default 2G). PATTERN
+is mandatory; for example, 'qwen3*.gguf'.
 
-MAX_SIZE should be specified in the same format used by GNU find (e.g. 500M,
-2G, 1k).
+Outputs a JSON array with objects containing a generated label and the
+absolute path. The result is meant to be copy‑pasted into a sweep
+configuration as needed.
+
+Examples:
+  $0 qwen3*.gguf             # scan current dir, max 2G
+  $0 "*.bin" /data 500M     # scan /data for .bin files <500M
+
+MAX_SIZE uses GNU find format (e.g. 500M, 2G, 1k).
 USAGE
+}
+
+if [[ $# -gt 0 && ( $1 == "-h" || $1 == "--help" ) ]]; then
+    usage
     exit 0
+fi
+
+# collect positional args
+if [[ $# -ge 1 ]]; then
+    pattern="$1"
+    shift
+fi
+if [[ $# -ge 1 ]]; then
+    basedir="$1"
+    shift
+fi
+if [[ $# -ge 1 ]]; then
+    max_size="$1"
+    shift
+fi
+
+# validate mandatory pattern
+if [[ -z $pattern ]]; then
+    echo "Error: PATTERN is required" >&2
+    usage
+    exit 1
+fi
+
+# ensure basedir exists
+if [[ ! -d "$basedir" ]]; then
+    echo "Error: directory '$basedir' does not exist" >&2
+    exit 1
 fi
 
 # start the JSON array
 printf '['
 
 first=1
-# parse optional max size argument (like 2G, 500M)
-max_size="2G"
-if [[ $# -ge 1 && $1 != "-h" && $1 != "--help" ]]; then
-    max_size="$1"
-fi
 
 # find files matching pattern and size, then process each
-find . -type f -iname '*qwen3*.gguf' -size -${max_size} \
+find "$basedir" -type f -iname "$pattern" -size -${max_size} \
     -print0 | while IFS= read -r -d '' file; do
     # generate a label from the basename (remove extension,
     # replace non‑alnum with underscores)

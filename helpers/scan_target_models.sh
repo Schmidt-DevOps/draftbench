@@ -1,37 +1,74 @@
 #!/usr/bin/env bash
 #
-# scan-qwen.sh – recursively look for “*qwen3*.gguf” files above a
-# configurable minimum size (defaults to 5G) and emit a JSON array with
-# a generated label and the full path.
+# scan_target_models.sh – recursively scan a directory tree for files matching a
+# supplied glob pattern and larger than a configurable minimum size
+# (default 5G). Emits a JSON array with a generated label and the full path.
 
 set -euo pipefail
 
-if [[ $# -gt 0 && ( $1 == "-h" || $1 == "--help" ) ]]; then
+# defaults
+pattern=""
+basedir="."
+min_size="5G"
+
+usage() {
     cat <<'USAGE' >&2
-Usage: $0 [MIN_SIZE]
+Usage: $0 PATTERN [BASEDIR] [MIN_SIZE]
 
-Recursively scan for files matching '*qwen3*.gguf' larger than MIN_SIZE
-(default 5G). Outputs a JSON array with objects containing a label and the
-absolute path of each match.
+Scan for files under BASEDIR (defaults to current directory) matching the
+case-insensitive glob PATTERN and larger than MIN_SIZE (default 5G). PATTERN
+is mandatory, e.g. 'qwen3*.gguf'.
 
-MIN_SIZE should be specified in the same format used by GNU find (e.g. 500M,
-2G, 1k).
+Outputs a JSON array containing a label and absolute path for each hit; the
+output is convenient for copy‑pasting into a sweep configuration.
+
+Examples:
+  $0 qwen3*.gguf            # look in current dir, min 5G
+  $0 "*.gguf" /models 10G  # base /models, files ≥10G
+
+MIN_SIZE uses GNU find syntax (500M, 2G, 1k, etc.).
 USAGE
+}
+
+if [[ $# -gt 0 && ( $1 == "-h" || $1 == "--help" ) ]]; then
+    usage
     exit 0
+fi
+
+# collect positional args
+if [[ $# -ge 1 ]]; then
+    pattern="$1"
+    shift
+fi
+if [[ $# -ge 1 ]]; then
+    basedir="$1"
+    shift
+fi
+if [[ $# -ge 1 ]]; then
+    min_size="$1"
+    shift
+fi
+
+# validate pattern
+if [[ -z $pattern ]]; then
+    echo "Error: PATTERN is required" >&2
+    usage
+    exit 1
+fi
+
+# ensure basedir exists
+if [[ ! -d "$basedir" ]]; then
+    echo "Error: directory '$basedir' does not exist" >&2
+    exit 1
 fi
 
 # start the JSON array
 printf '['
 
 first=1
-# parse optional min size argument (like 5G, 1T)
-min_size="5G"
-if [[ $# -ge 1 && $1 != "-h" && $1 != "--help" ]]; then
-    min_size="$1"
-fi
 
 # find files matching pattern and size, then process each
-find . -type f -iname '*qwen3*.gguf' -size +${min_size} \
+find "$basedir" -type f -iname "$pattern" -size +${min_size} \
     -print0 | while IFS= read -r -d '' file; do
     # generate a label from the basename (remove extension,
     # replace non‑alnum with underscores)

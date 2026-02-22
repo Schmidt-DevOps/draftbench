@@ -97,5 +97,3 @@ fi
 
 echo "RESULT: All checks passed."
 exit 0
-
-
